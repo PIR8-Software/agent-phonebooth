@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=77,<83"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "phonebooth-core"
+version = "0.2.1.dev1"
+description = "Local GGUF and pause-merging Whisper adapters for Pipecat"
+requires-python = ">=3.11"
+license = "AGPL-3.0-only"
+license-files = ["LICENSE", "COMMERCIAL-LICENSE.md", "TRADEMARKS.md", "THIRD-PARTY-NOTICES.md"]
+# Guard against accidental PyPI upload; GitHub publication is separate.
+classifiers = ["Private :: Do Not Upload"]
+dependencies = ["pipecat-ai==1.16.0", "loguru~=0.7.3"]
+
+[project.optional-dependencies]
+whisper = ["pipecat-ai[whisper]==1.16.0"]
+gguf = ["llama-cpp-python>=0.3,<0.4"]
+
+[tool.setuptools.packages.find]
+where = ["src"]

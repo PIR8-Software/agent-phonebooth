@@ -1,0 +1,3 @@
+# Commercial licensing
+
+PIR8 Software offers its original Agent Phonebooth code under AGPL-3.0-only. Commercial use is permitted under those terms; a fee is not required merely because a business uses the software. Organizations that need different terms for proprietary distribution or hosted modifications may request a separate written license from PIR8 Software through its official GitHub organization, PIR8-Software. No alternative license is granted by this notice. A separate agreement covers only rights PIR8 Software owns or is authorized to grant. Dependencies, models and trademarks are not automatically included.
