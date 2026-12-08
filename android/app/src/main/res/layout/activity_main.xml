@@ -1,0 +1,110 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:padding="24dp"
+    android:background="#000000"
+    android:gravity="center_horizontal">
+
+    <!-- Logo -->
+    <ImageView
+        android:layout_width="200dp"
+        android:layout_height="200dp"
+        android:src="@drawable/logo"
+        android:layout_marginTop="16dp"
+        android:layout_marginBottom="16dp"
+        android:scaleType="fitCenter"
+        android:contentDescription="Agent Phonebooth" />
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Phone bridge to the Agent Phonebooth backend"
+        android:textSize="14sp"
+        android:textColor="#94a3b8"
+        android:layout_marginBottom="32dp" />
+
+    <!-- Status Card -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:background="#1a1a1a"
+        android:padding="16dp"
+        android:layout_marginBottom="24dp">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="STATUS"
+            android:textSize="12sp"
+            android:textColor="#60a5fa"
+            android:layout_marginBottom="8dp" />
+
+        <TextView
+            android:id="@+id/statusText"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Not started"
+            android:textSize="16sp"
+            android:textColor="#e0e0e0"
+            android:fontFamily="monospace" />
+    </LinearLayout>
+
+    <EditText
+        android:id="@+id/tokenInput"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:hint="Device phone credential"
+        android:inputType="textPassword"
+        android:autofillHints="password"
+        android:textColor="#e0e0e0"
+        android:textColorHint="#64748b"
+        android:layout_marginBottom="8dp" />
+
+    <Button
+        android:id="@+id/saveTokenButton"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Save Credential"
+        android:backgroundTint="#1d4ed8"
+        android:layout_marginBottom="16dp" />
+
+    <!-- Controls -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center">
+
+        <Button
+            android:id="@+id/startButton"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="Start"
+            android:layout_marginEnd="8dp"
+            android:backgroundTint="#166534" />
+
+        <Button
+            android:id="@+id/stopButton"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="Stop"
+            android:layout_marginStart="8dp"
+            android:backgroundTint="#991b1b" />
+    </LinearLayout>
+
+    <!-- Info -->
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="This app bridges privileged Pixel call audio to the Agent Phonebooth backend via WebSocket.\n\nRequires the Agent Phonebooth Magisk system-app module."
+        android:textSize="12sp"
+        android:textColor="#64748b"
+        android:layout_marginTop="32dp"
+        android:gravity="center" />
+
+</LinearLayout>

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.AgentPhonebooth" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <item name="colorPrimary">#4ade80</item>
+        <item name="colorPrimaryVariant">#166534</item>
+        <item name="colorOnPrimary">#000000</item>
+        <item name="colorSecondary">#60a5fa</item>
+        <item name="android:statusBarColor">#0a0a0a</item>
+        <item name="android:navigationBarColor">#0a0a0a</item>
+        <item name="android:windowBackground">#0a0a0a</item>
+    </style>
+</resources>

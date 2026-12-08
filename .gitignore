@@ -5,3 +5,10 @@ __pycache__/
 build/
 dist/
 .pytest_cache/
+.gradle/
+.kotlin/
+local.properties
+*.jks
+*.keystore
+*.apk
+.env
