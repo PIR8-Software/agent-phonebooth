@@ -28,8 +28,9 @@ import com.agentphonebooth.models.WsMessage
 import com.agentphonebooth.models.CallState
 import com.agentphonebooth.sms.InboundSmsItem
 import com.agentphonebooth.sms.InboundSmsQueuePolicy
-import com.agentphonebooth.sms.OutboundSmsAccept
-import com.agentphonebooth.sms.OutboundSmsLedger
+import com.agentphonebooth.sms.SmsReceipt
+import com.agentphonebooth.sms.SmsReceiptReceiver
+import com.agentphonebooth.sms.CarrierMms
 import com.agentphonebooth.sms.SmsHandler
 import com.agentphonebooth.security.BridgeDesiredState
 import com.agentphonebooth.security.SecureTokenStore
@@ -40,6 +41,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
@@ -180,7 +183,7 @@ class BridgeService : Service(),
     private val mainHandler = Handler(Looper.getMainLooper())
     private val disconnectGraceMs = 8_000L
     private lateinit var disconnectGraceWatchdog: DisconnectGraceWatchdog
-    private val outboundSmsLedger = OutboundSmsLedger()
+
     private val dialCommandResults = linkedMapOf<String, Boolean>()
     private val binder = LocalBinder()
     // Bounded structured playback cleanup stays off the WebSocket reader thread.
@@ -234,6 +237,13 @@ class BridgeService : Service(),
         audioBridge.setListener(this)
         smsHandler.setListener(this)
         smsHandler.setWebSocket(webSocketClient)
+        SmsReceiptReceiver.publish = ::emitReceipt
+        serviceScope.launch {
+            while (isActive) {
+                CarrierMms.cleanup(this@BridgeService)
+                delay(3_600_000L)
+            }
+        }
 
         // Acquire wake lock (keep alive during calls)
         val powerManager = getSystemService(Context.POWER_SERVICE) as PowerManager
@@ -274,6 +284,7 @@ class BridgeService : Service(),
             if (wakeLock.isHeld) wakeLock.release()
         }
         audioBridge.release()
+        SmsReceiptReceiver.publish = null
         smsHandler.release()
         callStateHandler.stop()
         serviceScope.cancel()
@@ -308,6 +319,7 @@ class BridgeService : Service(),
                 )
             }
             drainPersistedSms()
+            smsHandler.receipts.snapshots().forEach(::emitReceipt)
         }
     }
 
@@ -428,23 +440,27 @@ class BridgeService : Service(),
                 emitDialCommandResult(commandId, accepted)
                 if (accepted) onOutgoingCall(number)
             }
+            "send_mms" -> {
+                val id = message.data["command_id"] as? String ?: return
+                if (!id.matches(Regex("[a-f0-9]{32}"))) return
+                emitReceipt(CarrierMms.send(this, smsHandler.receipts, message.data)
+                    ?: smsHandler.receipts.unsupported(id))
+            }
             "send_sms" -> {
                 val to = message.data["to"] as? String ?: return
                 val body = message.data["body"] as? String ?: return
                 val commandId = message.data["command_id"] as? String ?: return
-                val decision = outboundSmsLedger.accept(commandId)
-                when (decision.action) {
-                    OutboundSmsAccept.REJECT, OutboundSmsAccept.REPLAY_PENDING -> return
-                    OutboundSmsAccept.REPLAY_COMPLETED -> {
-                        emitSmsCommandResult(commandId, decision.completedSuccess)
-                    }
-                    OutboundSmsAccept.SEND -> {
-                        smsHandler.sendSms(to, body) { success ->
-                            outboundSmsLedger.complete(commandId, success)
-                            emitSmsCommandResult(commandId, success)
-                        }
-                    }
+                if (message.data.keys.any { it !in setOf("to", "body", "command_id") }) {
+                    emitSmsCommandResult(commandId, false)
+                    return
                 }
+                smsHandler.sendSms(to, body, commandId)?.let(::emitReceipt)
+                    ?: emitSmsCommandResult(commandId, false)
+            }
+            "sms_receipt_ack" -> {
+                val id = message.data["command_id"] as? String ?: return
+                val revision = (message.data["revision"] as? Number)?.toInt() ?: return
+                smsHandler.receipts.ack(id, revision)
             }
             "lookup_contact" -> {
                 val query = message.data["name"]?.toString()?.trim().orEmpty()
@@ -596,12 +612,17 @@ class BridgeService : Service(),
         ))
     }
 
+    private fun emitReceipt(receipt: SmsReceipt) {
+        webSocketClient.send(WsMessage(type = "command_result", data = receipt.wire()))
+    }
+
     private fun emitSmsCommandResult(commandId: String, success: Boolean) {
         webSocketClient.send(WsMessage(
             type = "command_result",
             data = mapOf(
                 "command_id" to commandId,
                 "command" to "send_sms",
+                "rejected" to true,
                 "success" to success,
             ),
         ))

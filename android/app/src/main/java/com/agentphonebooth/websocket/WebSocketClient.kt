@@ -127,7 +127,8 @@ class WebSocketClient(
             data = mapOf(
                 "battery_level" to battery,
                 "signal_strength" to signal,
-                "wifi_connected" to wifi
+                "wifi_connected" to wifi,
+                "mms_v1" to true,
             )
         )
         send(msg)

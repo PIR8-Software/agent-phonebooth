@@ -53,6 +53,12 @@
         android:theme="@style/Theme.AgentPhonebooth"
         tools:targetApi="35">
 
+        <provider android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.mms" android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/mms_paths" />
+        </provider>
+
         <!-- Main Activity (status UI) -->
         <activity
             android:name=".ui.MainActivity"
@@ -69,6 +75,8 @@
             android:name=".service.BridgeService"
             android:exported="false"
             android:foregroundServiceType="phoneCall|microphone" />
+
+        <receiver android:name=".sms.SmsReceiptReceiver" android:exported="false" />
 
         <receiver
             android:name=".sms.SmsReceiver"

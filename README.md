@@ -21,10 +21,14 @@ The APK is `app/build/outputs/apk/debug/app-debug.apk`. By default the app conne
 
 The [bridge service](android/app/src/main/java/com/agentphonebooth/service/BridgeService.kt) connects over WebSocket with bearer authentication. During a call, it sends captured caller audio to the backend and plays returned audio into the cellular call. The backend handles speech recognition, conversation logic and speech synthesis. Texts travel over the handset’s SMS service. See the [wire models](android/app/src/main/java/com/agentphonebooth/models/Models.kt) and [WebSocket client](android/app/src/main/java/com/agentphonebooth/websocket/WebSocketClient.kt). A generic chatbot URL alone is not a compatible backend.
 
+## Messaging
+
+The bridge tracks each SMS segment and stores receipts across restarts. Sent and delivered are separate states. SMS read receipts are unavailable. A compatible backend can submit a reviewed PDF or UTF-8 text file with a short introduction using carrier MMS. This requires mobile data and carrier support. The app does not upload documents to a public link or split them into SMS messages. MMS is not end-to-end encrypted.
+
 ## What has been verified
 
 - **Real phone:** Google Pixel 6a running Android 17, using Tello for an inexpensive line. The full setup carried a two-way cellular conversation and handled an interruption. Two-way SMS was verified in an earlier handset test. Tello is an example, not a requirement; other phone/carrier combinations have not been verified here.
-- **Source build:** app version 0.1.25. The debug APK built and all 87 Android unit tests passed. This is not a fresh carrier test of the public checkout.
+- **Source build:** version 0.1.26. The debug APK matched the installed build byte for byte. All 92 Android unit tests passed. A live SMS received a delivery report. PDF and text attachments passed simulated tests; successful carrier MMS delivery remains unverified.
 
 ## License
 

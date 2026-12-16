@@ -1,0 +1,19 @@
+{
+  "request": {
+    "type": "send_mms",
+    "data": {
+      "command_id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "to": "+12025550100",
+      "body": "Résumé",
+      "attachment": {"name": "document.pdf", "mime": "application/pdf", "base64": "JVBERi0xLjcKJSVFT0Y="}
+    },
+    "timestamp": null
+  },
+  "response": {
+    "type": "command_result",
+    "data": {
+      "command": "send_sms", "command_id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "revision": 2, "sent_parts": "S", "delivery_parts": "U", "success": true
+    }
+  }
+}

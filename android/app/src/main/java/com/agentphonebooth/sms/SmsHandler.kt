@@ -1,24 +1,17 @@
 package com.agentphonebooth.sms
 
 import android.Manifest
-import android.app.Activity
 import android.app.PendingIntent
-import android.content.BroadcastReceiver
 import android.content.ContentResolver
 import android.content.ContentValues
 import android.content.Context
-import android.content.Intent
-import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.net.Uri
-import android.os.Handler
-import android.os.Looper
 import android.provider.ContactsContract
 import android.provider.Telephony
 import com.agentphonebooth.util.Log
 import androidx.core.content.ContextCompat
 import com.agentphonebooth.websocket.WebSocketClient
-import java.util.UUID
 
 /**
  * Handles SMS reading and sending.
@@ -26,9 +19,6 @@ import java.util.UUID
  */
 class SmsHandler(
     private val context: Context,
-    private val handler: Handler = Handler(Looper.getMainLooper()),
-    private val resultTimeoutMs: Long = 15_000L,
-    private val sendLifecycle: SmsSendLifecycle = SmsSendLifecycle(),
 ) {
 
     companion object {
@@ -39,14 +29,9 @@ class SmsHandler(
         fun onSmsReceived(from: String, body: String, timestamp: Long)
     }
 
-    private data class PendingSend(
-        val receiver: BroadcastReceiver,
-        val timeout: Runnable,
-    )
-
     private var listener: SmsListener? = null
     private var webSocketClient: WebSocketClient? = null
-    private val pendingSends = mutableMapOf<String, PendingSend>()
+    internal val receipts = SmsReceipts(context)
 
     fun setListener(listener: SmsListener) {
         this.listener = listener
@@ -60,63 +45,24 @@ class SmsHandler(
      * Send an SMS message.
      * Requires SEND_SMS permission (granted via Magisk system app).
      */
-    fun sendSms(to: String, body: String, onResult: (Boolean) -> Unit) {
+    internal fun sendSms(to: String, body: String, id: String): SmsReceipt? {
+        if (!id.matches(Regex("[a-f0-9]{32}"))) return null
+        receipts.snapshots(id).singleOrNull()?.let { return it }
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.SEND_SMS)
             != PackageManager.PERMISSION_GRANTED
         ) {
             Log.w(TAG, "SMS send rejected: SEND_SMS permission is not granted")
-            onResult(false)
-            return
+            return null
         }
         val cleanTo = to.replace(Regex("[\\s().-]"), "")
         if (!cleanTo.matches(Regex("^\\+?[0-9]{3,15}$"))) {
-            onResult(false)
-            return
+            return null
         }
         if (body.isBlank() || body.length > 1600) {
-            onResult(false)
-            return
+            return null
         }
 
-        val token = UUID.randomUUID().toString()
-        if (!sendLifecycle.start(token)) {
-            onResult(false)
-            return
-        }
-        val action = "${context.packageName}.SMS_SENT.$token"
-        val receiver = object : BroadcastReceiver() {
-            override fun onReceive(receiverContext: Context?, intent: Intent?) {
-                val extraError = intent?.getIntExtra("errorCode", Int.MIN_VALUE)
-                Log.i(TAG, "SMS platform result for $cleanTo: $resultCode errorCode=$extraError")
-                val result = sendLifecycle.platformResult(token, resultCode == Activity.RESULT_OK)
-                finishPending(token)
-                if (result.first) {
-                    onResult(result.confirmed)
-                }
-            }
-        }
-        val timeout = Runnable {
-            val result = sendLifecycle.timeout(token)
-            finishPending(token)
-            if (result.first) {
-                Log.w(TAG, "SMS platform result missing; reporting unconfirmed timeout")
-                onResult(false)
-            }
-        }
         try {
-            ContextCompat.registerReceiver(
-                context,
-                receiver,
-                IntentFilter(action),
-                ContextCompat.RECEIVER_NOT_EXPORTED,
-            )
-            pendingSends[token] = PendingSend(receiver, timeout)
-            val sentIntent = PendingIntent.getBroadcast(
-                context,
-                action.hashCode(),
-                Intent(action).setPackage(context.packageName),
-                PendingIntent.FLAG_ONE_SHOT or PendingIntent.FLAG_MUTABLE,
-            )
             val subId = android.telephony.SubscriptionManager.getDefaultSmsSubscriptionId()
             val smsManager = if (
                 subId != android.telephony.SubscriptionManager.INVALID_SUBSCRIPTION_ID
@@ -131,66 +77,38 @@ class SmsHandler(
             // (SMSDispatcher: requesting message upgrade via DMA). That path fails
             // for a non-default sender. Skip the provider write so telephony sends SMS.
             val parts = smsManager.divideMessage(body)
+            if (!receipts.reserve(id, parts.size)) return receipts.snapshots(id).single()
+            fun callbacks(delivery: Boolean) = parts.indices.mapTo(ArrayList<PendingIntent>()) {
+                SmsReceiptReceiver.callback(context, id, it, delivery)
+            }
+            val sentIntents = callbacks(false)
+            val deliveryIntents = callbacks(true)
             if (parts.size <= 1) {
                 smsManager.sendTextMessageWithoutPersisting(
                     cleanTo,
                     null,
                     body,
-                    sentIntent,
-                    null,
+                    sentIntents.single(),
+                    deliveryIntents.single(),
                 )
             } else {
-                val sentIntents = ArrayList<PendingIntent>(parts.size)
-                for (index in parts.indices) {
-                    if (index == parts.lastIndex) {
-                        sentIntents.add(sentIntent)
-                    } else {
-                        sentIntents.add(
-                            PendingIntent.getBroadcast(
-                                context,
-                                action.hashCode() + index + 1,
-                                Intent("${action}.part$index").setPackage(context.packageName),
-                                PendingIntent.FLAG_ONE_SHOT or PendingIntent.FLAG_IMMUTABLE,
-                            )
-                        )
-                    }
-                }
                 smsManager.sendMultipartTextMessage(
                     cleanTo,
                     null,
                     parts,
                     sentIntents,
-                    null,
+                    deliveryIntents,
                 )
             }
-            handler.postDelayed(timeout, resultTimeoutMs)
-            Log.i(
-                TAG,
-                "SMS submitted without persisting for $cleanTo (${body.length} chars) subId=$subId",
-            )
         } catch (e: Exception) {
-            val result = sendLifecycle.platformResult(token, false)
-            finishPending(token)
-            Log.e(TAG, "Failed to send SMS to $cleanTo", e)
-            if (result.first) {
-                onResult(false)
-            }
+            // Binder may have accepted the request. Never retry an ambiguous submission.
+            Log.w(TAG, "SMS submission exception: ${e.javaClass.simpleName}")
         }
+        return receipts.snapshots(id).singleOrNull()
     }
 
     fun release() {
-        sendLifecycle.releaseAll()
-        pendingSends.keys.toList().forEach { finishPending(it) }
-    }
-
-    private fun finishPending(token: String) {
-        val pending = pendingSends.remove(token) ?: return
-        handler.removeCallbacks(pending.timeout)
-        try {
-            context.unregisterReceiver(pending.receiver)
-        } catch (_: IllegalArgumentException) {
-            // Already unregistered after a synchronous send failure or timeout.
-        }
+        receipts.close()
     }
 
     /**

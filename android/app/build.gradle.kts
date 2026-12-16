@@ -11,8 +11,8 @@ android {
         applicationId = "com.agentphone"
         minSdk = 28  // Android 9 (Pie) — BCR requirement
         targetSdk = 35
-        versionCode = 26
-        versionName = "0.1.25"
+        versionCode = 27
+        versionName = "0.1.26"
         val defaultWsUrl = providers.gradleProperty("PHONEBOOTH_WS_URL")
             .getOrElse("ws://127.0.0.1:8765/ws/phone")
         val allowCleartextRemoteWs = providers.gradleProperty("PHONEBOOTH_ALLOW_CLEARTEXT_WS")
